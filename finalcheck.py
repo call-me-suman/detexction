@@ -5,7 +5,7 @@ import re
 # -----------------------------
 # Load dataset
 # -----------------------------
-FILE = "labeled_dataset.csv"  # CHANGE THIS
+FILE = "clean_master.csv"  # CHANGE THIS
 df = pd.read_csv(FILE)
 
 print("\n===== BASIC INFO =====")

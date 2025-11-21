@@ -1,5 +1,7 @@
 import pandas as pd
+import numpy as np
 import re
+from sklearn.utils.class_weight import compute_class_weight
 
 # Read the merged CSV
 df = pd.read_csv('merged_output.csv')
@@ -15,57 +17,53 @@ def label_traffic(row):
     1 = Malicious
     0 = Benign
     """
-    # If no URI/payload data, assume benign (encrypted/background traffic)
     if pd.isna(row['uri']) or pd.isna(row['method']):
-        return 0  # Benign (encrypted or non-HTTP traffic)
+        return 0
     
     uri = str(row['uri']).lower()
     host = str(row['host']).lower() if pd.notna(row['host']) else ''
     
     # ========== MALICIOUS PATTERNS ==========
     
-    # SQL Injection patterns (URL-encoded and non-encoded)
     sqli_patterns = [
-        r"or\s+1\s*=\s*1",           # OR 1=1
-        r"or%201\s*=\s*1",           # or%201=1 (URL encoded)
-        r"or%201%3D1",               # or%201%3D1 (fully encoded)
-        r"or\s+'\s*1\s*'\s*=\s*'1",  # OR '1'='1'
-        r"union\s+select",           # UNION SELECT
-        r"union%20select",           # union%20select (URL encoded)
-        r"union\s+all\s+select",     # UNION ALL SELECT
-        r"--\s*$",                   # SQL comment
-        r"#\s*$",                    # SQL comment
-        r";.*drop\s+table",          # DROP TABLE
-        r";.*insert\s+into",         # INSERT INTO
-        r"'.*or.*'.*=.*'",          # Various OR patterns
-        r"/vulnerabilities/sqli",    # SQLi page
+        r"or\s+1\s*=\s*1",
+        r"or%201\s*=\s*1",
+        r"or%201%3D1",
+        r"or\s+'\s*1\s*'\s*=\s*'1",
+        r"union\s+select",
+        r"union%20select",
+        r"union\s+all\s+select",
+        r"--\s*$",
+        r"#\s*$",
+        r";.*drop\s+table",
+        r";.*insert\s+into",
+        r"'.*or.*'.*=.*'",
+        r"/vulnerabilities/sqli",
     ]
     
     for pattern in sqli_patterns:
         if re.search(pattern, uri, re.IGNORECASE):
-            return 1  # SQLi Attack
+            return 1
     
-    # XSS patterns (URL-encoded and non-encoded)
     xss_patterns = [
         r"<script>",
-        r"%3Cscript%3E",             # URL encoded <script>
+        r"%3Cscript%3E",
         r"</script>",
         r"alert\(",
         r"onerror\s*=",
         r"onload\s*=",
         r"javascript:",
         r"<img.*src.*onerror",
-        r"/vulnerabilities/xss",     # XSS page
+        r"/vulnerabilities/xss",
     ]
     
     for pattern in xss_patterns:
         if re.search(pattern, uri, re.IGNORECASE):
-            return 1  # XSS Attack
+            return 1
     
-    # Command Injection patterns (URL-encoded and non-encoded)
     cmd_injection_patterns = [
         r";\s*ls",
-        r";ls",                      # ;ls (no space)
+        r";ls",
         r";\s*cat",
         r";\s*whoami",
         r";\s*pwd",
@@ -74,97 +72,134 @@ def label_traffic(row):
         r"\|\s*ls",
         r"\|\s*cat",
         r"&&\s*",
-        r"/vulnerabilities/exec",    # Command injection page
+        r"/vulnerabilities/exec",
     ]
     
     for pattern in cmd_injection_patterns:
         if re.search(pattern, uri, re.IGNORECASE):
-            return 1  # Command Injection
+            return 1
     
-    # File Inclusion / Path Traversal patterns
     file_inclusion_patterns = [
-        r"\.\./\.\./",               # ../../../
+        r"\.\./\.\./",
         r"etc/passwd",
         r"etc/shadow",
         r"windows/system32",
         r"c:/windows",
         r"boot\.ini",
-        r"/vulnerabilities/fi",      # File inclusion page
+        r"/vulnerabilities/fi",
     ]
     
     for pattern in file_inclusion_patterns:
         if re.search(pattern, uri, re.IGNORECASE):
-            return 1  # File Inclusion / Path Traversal
+            return 1
     
     # ========== BENIGN PATTERNS ==========
     
-    # Known benign pages from your DVWA script
     benign_pages = [
         'instructions.php',
         'login.php',
         'index.php',
-        '/vulnerabilities/',  # Just browsing, no attack
+        '/vulnerabilities/',
         'setup.php',
         'security.php',
     ]
     
     for page in benign_pages:
         if page in uri:
-            return 0  # Benign
+            return 0
     
-    # If it's going to DVWA but no attack pattern detected
     if '192.168.1.7' in host or 'dvwa' in host:
-        # Check if it's just a simple query without attack patterns
         if '?' in uri and not any(re.search(p, uri, re.IGNORECASE) for p in 
                                   sqli_patterns + xss_patterns + cmd_injection_patterns + file_inclusion_patterns):
-            return 0  # Benign query
+            return 0
     
-    # Default: if we have a payload but no attack pattern, consider benign
     return 0
 
 # Apply labeling
 print("\n[*] Labeling traffic...")
 df['Label'] = df.apply(label_traffic, axis=1)
 
-# Statistics
+# ===== STATISTICS =====
 malicious_count = (df['Label'] == 1).sum()
 benign_count = (df['Label'] == 0).sum()
-malicious_with_payload = df[(df['Label'] == 1) & (df['uri'].notna())].shape[0]
-benign_with_payload = df[(df['Label'] == 0) & (df['uri'].notna())].shape[0]
-benign_no_payload = df[(df['Label'] == 0) & (df['uri'].isna())].shape[0]
 
-print("\n=== LABELING RESULTS ===")
-print(f"Total Malicious (1): {malicious_count}")
-print(f"   With payload data: {malicious_with_payload}")
-print(f"\nTotal Benign (0): {benign_count}")
-print(f"   With payload data: {benign_with_payload}")
-print(f"   Without payload (encrypted/background): {benign_no_payload}")
+print("\n=== CLASS DISTRIBUTION ===")
+print(f"Malicious (1): {malicious_count} ({malicious_count/len(df)*100:.2f}%)")
+print(f"Benign (0):    {benign_count} ({benign_count/len(df)*100:.2f}%)")
+print(f"Class ratio (Benign:Malicious): {benign_count/malicious_count:.1f}:1")
 
-print(f"\nMalicious percentage: {malicious_count/len(df)*100:.2f}%")
-print(f"Benign percentage: {benign_count/len(df)*100:.2f}%")
+# ===== COMPUTE CLASS WEIGHTS FOR LSTM =====
+print("\n=== CLASS WEIGHTS (for imbalanced training) ===")
+class_weights = compute_class_weight('balanced', classes=np.unique(df['Label']), y=df['Label'])
+weight_dict = {0: class_weights[0], 1: class_weights[1]}
+print(f"Benign class weight:    {weight_dict[0]:.4f}")
+print(f"Malicious class weight: {weight_dict[1]:.4f}")
+print(f"\nUse in Keras: class_weight={weight_dict}")
 
-# Show sample of malicious traffic
-print("\n=== SAMPLE MALICIOUS TRAFFIC ===")
-malicious_samples = df[df['Label'] == 1][['Src IP', 'Dst IP', 'method', 'uri', 'Label']].head(5)
-if not malicious_samples.empty:
-    for idx, row in malicious_samples.iterrows():
-        print(f"\n{row['method']} {row['uri'][:100]}...")
-else:
-    print("No malicious traffic detected!")
+# ===== CREATE SEQUENCES FOR LSTM =====
+print("\n=== CREATING SEQUENCES FOR LSTM ===")
+print("Grouping flows by source IP for temporal sequences...")
 
-# Save labeled dataset
-output_file = 'labeled_dataset.csv'
-df.to_csv(output_file, index=False)
-print(f"\n Labeled dataset saved to: {output_file}")
+# Sort by timestamp
+df = df.sort_values('Timestamp').reset_index(drop=True)
 
-# Optional: Create a dataset with ONLY rows that have payloads (for HTTP-based ML)
+# Create sequences per source IP
+sequences_data = []
+for src_ip, group in df.groupby('Src IP'):
+    if len(group) >= 3:  # Minimum sequence length
+        sequences_data.append({
+            'src_ip': src_ip,
+            'sequence_length': len(group),
+            'has_malicious': (group['Label'] == 1).any(),
+            'sequence_label': 1 if (group['Label'] == 1).any() else 0,
+            'num_records': len(group)
+        })
+
+sequences_df = pd.DataFrame(sequences_data)
+print(f"Created {len(sequences_df)} sequences")
+print(f"Sequences with malicious traffic: {(sequences_df['sequence_label'] == 1).sum()}")
+print(f"Average sequence length: {sequences_df['sequence_length'].mean():.1f}")
+
+# ===== PREPARE THREE DATASETS =====
+
+# Dataset 1: All traffic (for Autoencoder anomaly detection)
+output_file1 = 'labeled_dataset.csv'
+df.to_csv(output_file1, index=False)
+print(f"\n saved: {output_file1} ({len(df)} rows)")
+
+# Dataset 2: Only HTTP traffic (for supervised learning)
 df_with_payloads = df[df['uri'].notna()].copy()
-output_file_payloads = 'labeled_dataset_payloads_only.csv'
-df_with_payloads.to_csv(output_file_payloads, index=False)
-print(f" Payload-only dataset saved to: {output_file_payloads}")
-print(f"   (Contains {len(df_with_payloads)} rows with HTTP payload data)")
+output_file2 = 'labeled_dataset_payloads_only.csv'
+df_with_payloads.to_csv(output_file2, index=False)
+print(f" saved: {output_file2} ({len(df_with_payloads)} rows)")
+
+# Dataset 3: Sequences for LSTM
+sequences_df.to_csv('sequences_for_lstm.csv', index=False)
+print(f" saved: sequences_for_lstm.csv ({len(sequences_df)} sequences)")
+
+# ===== SAVE CLASS WEIGHTS =====
+with open('class_weights.txt', 'w') as f:
+    f.write(f"For Keras model.fit():\n")
+    f.write(f"class_weight = {weight_dict}\n\n")
+    f.write(f"Example usage:\n")
+    f.write(f"model.fit(X_train, y_train, class_weight=class_weight, epochs=50, batch_size=32)\n")
+print(f" saved: class_weights.txt")
+
+print("\n=== RECOMMENDATION FOR YOUR USE CASE ===")
+print("\n1. LSTM for Intrusion Detection:")
+print(f"   - Use sequences_for_lstm.csv")
+print(f"   - Sequence-based classification (per IP)")
+print(f"   - Set class_weight={weight_dict}")
+print(f"   - Use metrics: F1, Precision, Recall (not just accuracy)")
+
+print("\n2. Autoencoder for Anomaly Detection:")
+print(f"   - Train on benign traffic only ({benign_count} samples)")
+print(f"   - Encode features: [uri_length, method_type, host, payload_size, etc]")
+print(f"   - High reconstruction error = potential malicious")
+print(f"   - No class imbalance needed")
+
+print("\n3. Hybrid Approach (Recommended):")
+print(f"   - Autoencoder: Filter obvious anomalies")
+print(f"   - LSTM: Fine-grained classification with weighted loss")
 
 print("\n=== DONE ===")
-print("You now have two files:")
-print("1. labeled_dataset.csv - ALL traffic (8,733 rows)")
-print("2. labeled_dataset_payloads_only.csv - Only HTTP traffic with payloads (~290 rows)")
