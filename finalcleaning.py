@@ -4,7 +4,7 @@ import numpy as np
 # ===========================
 # CONFIG
 # ===========================
-INPUT_FILE = "labeled_dataset.csv"       # <-- CHANGE THIS
+INPUT_FILE = "mondayMergedOutput.csv"       # <-- CHANGE THIS
 OUTPUT_MASTER = "clean_master.csv"
 OUTPUT_FLOW = "flow_features_clean.csv"
 OUTPUT_PAYLOAD = "payload_features_clean.csv"

@@ -1,7 +1,7 @@
 import pandas as pd
 
 # Read the merged CSV
-df = pd.read_csv('merged_output.csv', low_memory=False)
+df = pd.read_csv('mondayMergedOutput.csv', low_memory=True)
 
 print("=== CHECKING FOR DVWA TRAFFIC ===\n")
 

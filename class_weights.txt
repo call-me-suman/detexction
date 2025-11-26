@@ -1,5 +1,0 @@
-For Keras model.fit():
-class_weight = {0: np.float64(0.6113052727549004), 1: np.float64(2.746075085324232)}
-
-Example usage:
-model.fit(X_train, y_train, class_weight=class_weight, epochs=50, batch_size=32)

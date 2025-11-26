@@ -1,10 +1,11 @@
+# labelMerged.py
 import pandas as pd
 import numpy as np
 import re
 from sklearn.utils.class_weight import compute_class_weight
 
 # Read the merged CSV
-df = pd.read_csv('merged_output.csv')
+df = pd.read_csv('mondayMergedOutput.csv')
 
 print("=== LABELING NETWORK TRAFFIC ===\n")
 print(f"Total rows: {len(df)}")

@@ -1,6 +1,6 @@
 import pyshark
 
-PCAP_FILE = "C:/Users/suman/Desktop/pcap/dvwa_traffic.pcap"
+PCAP_FILE = "C:/Users/suman/Desktop/pcap/Monday-WorkingHours.pcap"
 
 print("[+] Checking PCAP contents...\n")
 
